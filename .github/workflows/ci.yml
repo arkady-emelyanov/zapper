@@ -8,8 +8,7 @@ name: ci
 on:
   pull_request:
   push:
-    # overlay is this fork's main line; main mirrors upstream.
-    branches: [main, overlay]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +28,7 @@ env:
 jobs:
   lint:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -36,18 +36,24 @@ jobs:
     env:
       OFFICE: ${{ matrix.office }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Rust
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal -c rustfmt,clippy
           rustup default "$RUST_VERSION"
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: office-${{ matrix.office }}
+          # Pull requests restore main's cache and save none, so they can't
+          # evict it from the repository's 10 GB.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: make lint
 
   test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -55,18 +61,24 @@ jobs:
     env:
       OFFICE: ${{ matrix.office }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Rust
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal
           rustup default "$RUST_VERSION"
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: office-${{ matrix.office }}
+          # Pull requests restore main's cache and save none, so they can't
+          # evict it from the repository's 10 GB.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: make test
 
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -74,14 +86,19 @@ jobs:
     env:
       OFFICE: ${{ matrix.office }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Rust
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal -t x86_64-unknown-linux-musl
           rustup default "$RUST_VERSION"
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: office-${{ matrix.office }}
+          # Pull requests restore main's cache and save none, so they can't
+          # evict it from the repository's 10 GB.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: make build
       # It runs as PID 1 in any image, so it must not need a dynamic loader.
       - name: The guest agent is static
@@ -123,7 +140,7 @@ jobs:
           sh "$pkg"/zapper-ci-*/install.sh | tee "$RUNNER_TEMP/again.txt"
           grep -q "exists; not touching it" "$RUNNER_TEMP/again.txt"
           tail -n1 "$conf/zapper.yaml" | grep -qx "# mine"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zapper-${{ matrix.office == 1 && 'office' || 'no-office' }}-${{ github.sha }}
           path: |
@@ -137,9 +154,12 @@ jobs:
   # The pages' scripts: no Rust build looks at them.
   scripts:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           # No package manager here: nothing to cache.
